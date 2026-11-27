@@ -38,6 +38,28 @@ go vet ./...     # Check for issues
 go build -ldflags "-X main.Version=1.0.0" -o obsitrace-mcp ./cmd/obsitrace-mcp
 ```
 
+## Deployment
+
+`deploy/obsitrace-mcp.service` runs the HTTP transport against a vault on this box;
+`deploy/env.example` documents the environment.
+
+```bash
+install -Dm644 deploy/obsitrace-mcp.service ~/.config/systemd/user/obsitrace-mcp.service
+install -Dm600 deploy/env.example ~/.config/obsitrace/env     # then fill OBSITRACE_AUTH_TOKEN
+go install ./cmd/obsitrace-mcp
+systemctl --user daemon-reload && systemctl --user enable --now obsitrace-mcp
+journalctl --user -u obsitrace-mcp -f
+```
+
+- The vault is the **positional argument** in `ExecStart`, not an environment variable; there is
+  no default, so a unit without it serves the working directory.
+- `--http <addr>` switches from stdio to Streamable HTTP. `OBSITRACE_AUTH_TOKEN` is mandatory for
+  any non-loopback address; the unit here stays on loopback because `mcp-gateway` fronts it.
+- The unit is deliberately **not** hardened with `ProtectHome=`: the server writes into the vault,
+  which lives under `%h`. If you add sandboxing, grant `ReadWritePaths=` for the vault and for the
+  upload staging area, or writes fail with EROFS.
+- `go install` does not restart the service; `systemctl --user restart obsitrace-mcp` does.
+
 ## Architecture
 
 ### Project Structure
